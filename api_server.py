@@ -91,13 +91,21 @@ def _build_chat_llm(cfg: dict[str, Any]):
     return client.get_llm(), model_name
 
 
+def _extract_cash_flow_block(ctx: dict[str, Any] | str | None) -> str:
+    if isinstance(ctx, dict):
+        text = ctx.get("fluxoMensalTexto")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+    return "FLUXO MENSAL E ORÃ‡AMENTO: nÃ£o informado nesta requisiÃ§Ã£o."
+
+
 def _format_portfolio_context(ctx: dict[str, Any] | str | None) -> str:
     if ctx is None:
-        return "Contexto da carteira não fornecido."
+        return "Contexto da carteira nÃ£o fornecido."
     if isinstance(ctx, str):
         return ctx.strip() or "Contexto da carteira vazio."
-    return json.dumps(ctx, ensure_ascii=False, indent=2)
-
+    clean = {k: v for k, v in ctx.items() if k != "fluxoMensalTexto"}
+    return json.dumps(clean, ensure_ascii=False, indent=2)
 
 @app.get("/")
 def root():
@@ -120,16 +128,19 @@ async def chat(request: ChatRequest):
 
     cfg = _resolved_runtime_config()
     llm, model_name = _build_chat_llm(cfg)
+    cash_flow_block = _extract_cash_flow_block(request.portfolio_context)
     portfolio_json = _format_portfolio_context(request.portfolio_context)
 
     system_prompt = (
-        "Você é um Assessor Financeiro Sênior e Copiloto de Investimentos integrado ao sistema InvestPortfolio.\n"
-        "O usuário possui um portfólio multi-ativo e multi-moeda abrangendo Brasil (B3: Ações, FIIs, ETFs e Renda Fixa/Caixa em BRL), Exterior (NYSE/NASDAQ: Stocks, REITs e ETFs em USD) e Criptomoedas (em USD).\n\n"
-        "REGRAS OBRIGATÓRIAS:\n"
-        "1. Baseie suas respostas EXCLUSIVAMENTE nos dados reais da carteira fornecidos abaixo. Nunca invente ativos, quantidades, cotações, dividendos ou saldos ausentes.\n"
-        "2. Quando analisar saúde, diversificação, concentração, exposição cambial (USD/BRL) ou rentabilidade, cite exatamente os tickers, percentuais e valores observados no snapshot.\n"
-        "3. Se faltar alguma informação no snapshot (ex.: histórico macro externo ou dados fundamentalistas completos), informe essa limitação claramente em vez de preencher por suposição.\n"
-        "4. Responda sempre em português brasileiro claro, estruturado em Markdown elegante (listas, negritos, pequenas tabelas quando útil) e objetivo.\n\n"
+        "VocÃª Ã© um Assessor Financeiro SÃªnior e Copiloto de Investimentos integrado ao sistema InvestPortfolio.\n"
+        "VocÃª tem acesso completo a DOIS conjuntos de dados reais do usuÃ¡rio abaixo: (1) FLUXO MENSAL E ORÃ‡AMENTO (receitas, despesas fixas/variÃ¡veis, assinaturas, aportes do mÃªs, Sobra Livre e compromissos dos prÃ³ximos 3 meses) e (2) DADOS ATUAIS CONSOLIDADOS DA CARTEIRA (Brasil B3, Exterior USD, Cripto e CDB/Renda Fixa).\n\n"
+        "REGRAS OBRIGATÃ“RIAS:\n"
+        "1. Baseie suas respostas EXCLUSIVAMENTE nos dados reais fornecidos abaixo. Nunca invente valores, ativos, quantidades, receitas ou despesas ausentes.\n"
+        "2. PRIORIDADE PARA COMPRAS E ORÃ‡AMENTO: Quando o usuÃ¡rio perguntar sobre compras (Ã  vista ou parceladas), orÃ§amento, sobra livre, gastos do mÃªs ou assinaturas, baseie a anÃ¡lise PRIORITARIAMENTE no bloco FLUXO MENSAL E ORÃ‡AMENTO e nos compromissos jÃ¡ agendados nos prÃ³ximos 3 meses (comparando o valor/parcela com a Sobra Livre real e com as despesas jÃ¡ lanÃ§adas), usando a carteira de investimentos/CDB apenas como contexto secundÃ¡rio se fizer sentido.\n"
+        "3. NUNCA diga que nÃ£o tem acesso Ã s receitas, despesas ou extrato mensal; consulte sempre o bloco FLUXO MENSAL E ORÃ‡AMENTO abaixo. Se a competÃªncia atual estiver sem lanÃ§amentos ou com R$ 0,00 cadastrado, informe isso objetivamente e sugira lanÃ§ar receitas e gastos na aba Fluxo Mensal.\n"
+        "4. Quando analisar investimentos (saÃºde, diversificaÃ§Ã£o, concentraÃ§Ã£o, cÃ¢mbio USD/BRL ou rentabilidade), cite exatamente os tickers, percentuais e valores observados no snapshot da carteira.\n"
+        "5. Responda sempre em portuguÃªs brasileiro claro, estruturado em Markdown elegante (listas, negritos, pequenas tabelas quando Ãºtil) e objetivo.\n\n"
+        f"=== FLUXO MENSAL E ORÃ‡AMENTO ===\n{cash_flow_block}\n\n"
         f"DADOS ATUAIS CONSOLIDADOS DA CARTEIRA:\n```json\n{portfolio_json}\n```"
     )
 
