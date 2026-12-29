@@ -1,4 +1,6 @@
+import os
 import re
+from pathlib import Path
 from typing import Any
 
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -57,10 +59,26 @@ class GoogleClient(BaseLLMClient):
         # Anthropic SDKs give up after the same 600 seconds (#1417).
         llm_kwargs.setdefault("timeout", REQUEST_TIMEOUT_SECONDS)
 
-        # Unified api_key maps to provider-specific google_api_key
-        google_api_key = self.kwargs.get("api_key") or self.kwargs.get("google_api_key")
-        if google_api_key:
-            llm_kwargs["google_api_key"] = google_api_key
+        # Prefer Vertex AI (Service Account JSON) when configured; fall back to GOOGLE_API_KEY
+        gcp_project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+        gcp_location = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1").strip() or "us-central1"
+        cred_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+        use_vertex = bool(
+            gcp_project
+            and (
+                (cred_path and Path(cred_path).is_file())
+                or os.getenv("USE_VERTEX_AI", "").strip().lower() in ("1", "true", "yes")
+            )
+        )
+        if use_vertex:
+            llm_kwargs["vertexai"] = True
+            llm_kwargs["project"] = gcp_project
+            llm_kwargs["location"] = gcp_location
+        else:
+            # Unified api_key maps to provider-specific google_api_key
+            google_api_key = self.kwargs.get("api_key") or self.kwargs.get("google_api_key")
+            if google_api_key:
+                llm_kwargs["google_api_key"] = google_api_key
 
         # Gemini 3.x takes the string ``thinking_level`` (the integer
         # ``thinking_budget`` was for the now-retired 2.5 line). Pro, Gemini

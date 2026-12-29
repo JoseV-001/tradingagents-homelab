@@ -30,6 +30,32 @@ logging.basicConfig(level=logging.INFO)
 
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 
+def _vertex_ai_configured() -> bool:
+    project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+    cred_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    return bool(
+        project
+        and (
+            (cred_path and Path(cred_path).is_file())
+            or os.getenv("USE_VERTEX_AI", "").strip().lower() in ("1", "true", "yes")
+        )
+    )
+
+
+def _has_llm_credentials() -> bool:
+    return _vertex_ai_configured() or bool(os.getenv("GOOGLE_API_KEY", "").strip())
+
+
+def _llm_auth_mode() -> str:
+    if _vertex_ai_configured():
+        return f"vertex_ai ({os.getenv('GOOGLE_CLOUD_LOCATION', 'us-central1').strip() or 'us-central1'})"
+    if os.getenv("GOOGLE_API_KEY", "").strip():
+        return "gemini_api_key_fallback"
+    return "unconfigured"
+
+
+logger.info("LLM auth mode at startup: %s", _llm_auth_mode())
+
 app = FastAPI(
     title="TradingAgents API",
     version="1.0.0",
@@ -118,13 +144,14 @@ def health():
     return {
         "status": "ok",
         "model": _resolved_model_name(cfg),
+        "auth_mode": _llm_auth_mode(),
     }
 
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    if not os.getenv("GOOGLE_API_KEY"):
-        raise HTTPException(status_code=503, detail="GOOGLE_API_KEY não configurada no servidor.")
+    if not _has_llm_credentials():
+        raise HTTPException(status_code=503, detail="Credenciais LLM não configuradas (defina Vertex AI ou GOOGLE_API_KEY).")
 
     cfg = _resolved_runtime_config()
     llm, model_name = _build_chat_llm(cfg)
@@ -216,8 +243,8 @@ def _run_multi_agent_analysis(
 
 @app.post("/api/analyze")
 async def analyze(request: AnalyzeRequest):
-    if not os.getenv("GOOGLE_API_KEY"):
-        raise HTTPException(status_code=503, detail="GOOGLE_API_KEY não configurada no servidor.")
+    if not _has_llm_credentials():
+        raise HTTPException(status_code=503, detail="Credenciais LLM não configuradas (defina Vertex AI ou GOOGLE_API_KEY).")
 
     ticker = request.ticker.strip().upper()
     if not ticker:
