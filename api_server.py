@@ -28,13 +28,12 @@ from tradingagents.llm_clients.google_client import GoogleClient  # noqa: E402
 logger = logging.getLogger("tradingagents.api")
 logging.basicConfig(level=logging.INFO)
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_MODEL = "gemini-4-helium"
 VERTEX_MODEL_SPECS = {
     "gemini-4-neon-low": ("gemini-4-neon", "low"),
     "gemini-4-neon-medium": ("gemini-4-neon", "medium"),
 }
 ALLOWED_MODELS = (
-    "gemini-3.5-flash-lite",
     "gemini-4-helium",
     "gemini-4-neon-low",
     "gemini-4-neon-medium",
