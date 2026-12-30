@@ -7,10 +7,15 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/adc/application_default_credentials.json
+      - VERTEXAI_PROJECT=gen-lang-client-0688629608
+      - VERTEXAI_LOCATION=global
     ports:
       - "8000:8000"
     volumes:
       - /home/leaphaz/apps/TradingAgents:/home/leaphaz/apps/TradingAgents
+      - /home/leaphaz/apps/g0dm0d3/adc/application_default_credentials.json:/app/adc/application_default_credentials.json:ro
     networks:
       - invest-net
     mem_limit: 512m

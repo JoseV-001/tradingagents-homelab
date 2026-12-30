@@ -29,7 +29,16 @@ logger = logging.getLogger("tradingagents.api")
 logging.basicConfig(level=logging.INFO)
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-ALLOWED_MODELS = ("gemini-3.5-flash-lite", "gemini-4-helium")
+VERTEX_MODEL_SPECS = {
+    "gemini-4-neon-low": ("gemini-4-neon", "low"),
+    "gemini-4-neon-medium": ("gemini-4-neon", "medium"),
+}
+ALLOWED_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-4-helium",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+)
 
 def _vertex_ai_configured() -> bool:
     project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
@@ -111,6 +120,19 @@ def _resolved_model_name(cfg: dict[str, Any]) -> str:
 def _build_chat_llm(cfg: dict[str, Any], override_model: str | None = None):
     clean = (override_model or "").strip()
     model_name = clean if clean in ALLOWED_MODELS else _resolved_model_name(cfg)
+    if model_name in VERTEX_MODEL_SPECS:
+        real_model, thinking_level = VERTEX_MODEL_SPECS[model_name]
+        from tradingagents.llm_clients.google_client import NormalizedChatGoogleGenerativeAI
+        llm = NormalizedChatGoogleGenerativeAI(
+            model=real_model,
+            vertexai=True,
+            project=os.getenv("VERTEXAI_PROJECT", "gen-lang-client-0688629608").strip(),
+            location=os.getenv("VERTEXAI_LOCATION", "global").strip() or "global",
+            thinking_level=thinking_level,
+            temperature=cfg.get("temperature"),
+            timeout=180,
+        )
+        return llm, model_name
     client = GoogleClient(
         model=model_name,
         base_url=cfg.get("quick_think_backend_url") or cfg.get("backend_url"),
