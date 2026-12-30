@@ -29,6 +29,7 @@ logger = logging.getLogger("tradingagents.api")
 logging.basicConfig(level=logging.INFO)
 
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
+ALLOWED_MODELS = ("gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
 
 def _vertex_ai_configured() -> bool:
     project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
@@ -79,6 +80,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     history: list[ChatTurn] = Field(default_factory=list)
     portfolio_context: dict[str, Any] | str | None = None
+    model: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -106,8 +108,9 @@ def _resolved_model_name(cfg: dict[str, Any]) -> str:
     return str(cfg.get("quick_think_llm") or DEFAULT_MODEL)
 
 
-def _build_chat_llm(cfg: dict[str, Any]):
-    model_name = _resolved_model_name(cfg)
+def _build_chat_llm(cfg: dict[str, Any], override_model: str | None = None):
+    clean = (override_model or "").strip()
+    model_name = clean if clean in ALLOWED_MODELS else _resolved_model_name(cfg)
     client = GoogleClient(
         model=model_name,
         base_url=cfg.get("quick_think_backend_url") or cfg.get("backend_url"),
@@ -145,6 +148,7 @@ def health():
         "status": "ok",
         "model": _resolved_model_name(cfg),
         "auth_mode": _llm_auth_mode(),
+        "available_models": list(ALLOWED_MODELS),
     }
 
 
@@ -154,7 +158,7 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=503, detail="Credenciais LLM não configuradas (defina Vertex AI ou GOOGLE_API_KEY).")
 
     cfg = _resolved_runtime_config()
-    llm, model_name = _build_chat_llm(cfg)
+    llm, model_name = _build_chat_llm(cfg, request.model)
     cash_flow_block = _extract_cash_flow_block(request.portfolio_context)
     portfolio_json = _format_portfolio_context(request.portfolio_context)
 
