@@ -29,7 +29,7 @@ logger = logging.getLogger("tradingagents.api")
 logging.basicConfig(level=logging.INFO)
 
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
-ALLOWED_MODELS = ("gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
+ALLOWED_MODELS = ("gemini-3.1-flash-lite", "gemini-4-hydrogen")
 
 def _vertex_ai_configured() -> bool:
     project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
